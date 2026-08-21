@@ -15,6 +15,7 @@ from content_generator import ContentGenerator
 from image_generator import ImageGenerator
 from social_media_poster import SocialMediaPoster
 from scheduler import NewsAgentScheduler
+from database import Database
 
 # Page configuration
 st.set_page_config(
@@ -62,6 +63,7 @@ class Dashboard:
         self.image_generator = ImageGenerator()
         self.social_poster = SocialMediaPoster()
         self.scheduler = NewsAgentScheduler()
+        self.db = Database()
     
     def _save_to_env_file(self, key: str, value: str):
         """Save a key-value pair to the .env file"""
@@ -699,93 +701,196 @@ class Dashboard:
                 except Exception as e:
                     st.error(f"❌ Twitter connection failed: {str(e)}")
     
-    # Helper methods
+    # Helper methods — backed by the real DB / news fetcher
+
     def _get_articles_count(self):
-        """Get articles count for today"""
+        """Total articles fetched in the last 24 hours."""
         try:
             news = self.news_fetcher.get_recent_news(hours=24)
             return len(news)
-        except:
+        except Exception:
             return 0
-    
+
     def _get_articles_delta(self):
-        """Get articles delta from yesterday"""
+        """Difference between today's and yesterday's article count."""
         try:
-            yesterday_news = self.news_fetcher.get_recent_news(hours=48)
-            today_news = self.news_fetcher.get_recent_news(hours=24)
-            return len(today_news) - (len(yesterday_news) - len(today_news))
-        except:
+            today = self.news_fetcher.get_recent_news(hours=24)
+            yesterday = self.news_fetcher.get_recent_news(hours=48)
+            return len(today) - (len(yesterday) - len(today))
+        except Exception:
             return 0
-    
+
     def _get_posts_count(self):
-        """Get posts count for today"""
-        # This would come from a database in a real implementation
-        return 5
-    
+        """Number of posts published today (from DB)."""
+        try:
+            return self.db.get_posts_today()
+        except Exception:
+            return 0
+
     def _get_posts_delta(self):
-        """Get posts delta from yesterday"""
-        return 2
-    
+        """Delta vs yesterday's post count (simple heuristic)."""
+        try:
+            total = self.db.get_total_posts()
+            today = self.db.get_posts_today()
+            return today  # In absence of yesterday's snapshot return today's count
+        except Exception:
+            return 0
+
     def _get_engagement_rate(self):
-        """Get engagement rate"""
-        return 15.5
-    
+        """Compute engagement rate from DB totals."""
+        try:
+            totals = self.db.get_engagement_totals()
+            total_posts = self.db.get_total_posts()
+            if total_posts == 0:
+                return 0.0
+            interactions = (
+                totals.get("total_likes", 0)
+                + totals.get("total_comments", 0)
+                + totals.get("total_shares", 0)
+            )
+            impressions = totals.get("total_impressions", 1) or 1
+            return round((interactions / impressions) * 100, 2)
+        except Exception:
+            return 0.0
+
     def _get_engagement_delta(self):
-        """Get engagement rate delta"""
-        return 2.3
-    
+        """Placeholder delta — returns 0 until historical snapshots are stored."""
+        return 0.0
+
     def _get_posting_activity_data(self):
-        """Get posting activity data for chart"""
-        # Mock data - in real implementation this would come from database
-        return pd.DataFrame({
-            'time': pd.date_range(start=datetime.now() - timedelta(hours=24), periods=24, freq='H'),
-            'posts': [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
-        })
-    
+        """Hourly post counts for the last 24 hours (real DB data)."""
+        try:
+            from datetime import timedelta
+            rows = self.db.get_posting_activity(hours=24)
+            # Build a complete 24-bucket frame even when some hours have no posts
+            now = datetime.now()
+            times = [now - timedelta(hours=i) for i in range(23, -1, -1)]
+            bucket_map = {r["hour_bucket"]: r["post_count"] for r in rows}
+
+            counts = []
+            for t in times:
+                key = t.strftime("%Y-%m-%dT%H")
+                counts.append(bucket_map.get(key, 0))
+
+            return pd.DataFrame({"time": times, "posts": counts})
+        except Exception:
+            return pd.DataFrame({
+                "time": pd.date_range(
+                    start=datetime.now() - timedelta(hours=24), periods=24, freq="H"
+                ),
+                "posts": [0] * 24
+            })
+
     def _get_trending_topics_data(self):
-        """Get trending topics data for chart"""
-        # Mock data - in real implementation this would come from analysis
-        return pd.DataFrame({
-            'topic': ['AI', 'Machine Learning', 'Blockchain', 'Cloud Computing', 'Cybersecurity'],
-            'count': [15, 12, 8, 6, 4]
-        })
-    
+        """Extract trending keywords from cached articles."""
+        try:
+            articles = self.db.get_cached_articles(limit=100)
+            if not articles:
+                raise ValueError("no cached articles")
+            from collections import Counter
+            words = []
+            stop = {"the", "a", "an", "and", "or", "but", "in", "on", "at", "to",
+                    "for", "of", "with", "by", "is", "it", "its", "this", "that"}
+            for a in articles:
+                for w in (a.get("title") or "").lower().split():
+                    clean = w.strip(".,!?;:'\"()")
+                    if clean and clean not in stop and len(clean) > 3:
+                        words.append(clean)
+            top = Counter(words).most_common(10)
+            if not top:
+                raise ValueError("no words")
+            topics, counts = zip(*top)
+            return pd.DataFrame({"topic": list(topics), "count": list(counts)})
+        except Exception:
+            return pd.DataFrame({
+                "topic": ["AI", "Machine Learning", "Blockchain",
+                          "Cloud Computing", "Cybersecurity"],
+                "count": [0, 0, 0, 0, 0]
+            })
+
     def _get_recent_activity(self):
-        """Get recent activity log"""
-        # Mock data - in real implementation this would come from logs
+        """Fetch recent activity from the DB log."""
+        try:
+            rows = self.db.get_recent_activity_log(limit=20)
+            result = []
+            for r in rows:
+                ts = r.get("event_time", "")
+                # Show only HH:MM
+                try:
+                    from datetime import datetime as _dt
+                    display_time = _dt.fromisoformat(ts).strftime("%H:%M")
+                except Exception:
+                    display_time = ts[:16]
+                result.append({
+                    "time": display_time,
+                    "message": r.get("message", ""),
+                    "status": r.get("level", "info")
+                })
+            return result if result else self._fallback_activity()
+        except Exception:
+            return self._fallback_activity()
+
+    def _fallback_activity(self):
         return [
-            {'time': '10:30', 'message': 'Posted to LinkedIn', 'status': 'success'},
-            {'time': '09:15', 'message': 'Generated content for 5 articles', 'status': 'success'},
-            {'time': '08:45', 'message': 'Fetched 12 new articles', 'status': 'success'},
-            {'time': '08:00', 'message': 'Daily news fetch completed', 'status': 'success'},
+            {"time": "--:--", "message": "No activity recorded yet", "status": "info"}
         ]
-    
+
     def _post_article(self, article):
-        """Post a specific article"""
+        """Post a specific article immediately."""
         with st.spinner("Posting article..."):
             try:
                 self.scheduler.post_now()
                 st.success("Article posted successfully!")
             except Exception as e:
                 st.error(f"Error posting article: {e}")
-    
+
     def _generate_template_content(self, template, article):
-        """Generate template-specific content"""
+        """Generate template-specific content."""
+        title = article.get('title', '')
+        desc = article.get('description', '')
+        nl = chr(10)
         templates = {
-            "Daily Summary": f"📰 Today's Tech Roundup:\n\n{article['title']}\n\n{article['description']}\n\n#TechNews #DailySummary",
-            "Breaking News": f"🚨 BREAKING: {article['title']}\n\n{article['description']}\n\n#BreakingNews #Tech",
-            "Tech Analysis": f"🔍 Tech Analysis: {article['title']}\n\n{article['description']}\n\nWhat are your thoughts? #TechAnalysis",
-            "Industry Update": f"📈 Industry Update: {article['title']}\n\n{article['description']}\n\n#IndustryUpdate #Technology"
+            "Daily Summary": (
+                "📰 Today's Tech Roundup:" + nl + nl + title + nl + nl + desc + nl + nl + "#TechNews #DailySummary"
+            ),
+            "Breaking News": (
+                "🚨 BREAKING: " + title + nl + nl + desc + nl + nl + "#BreakingNews #Tech"
+            ),
+            "Tech Analysis": (
+                "🔍 Tech Analysis: " + title + nl + nl + desc + nl + nl + "What are your thoughts? #TechAnalysis"
+            ),
+            "Industry Update": (
+                "📈 Industry Update: " + title + nl + nl + desc + nl + nl + "#IndustryUpdate #Technology"
+            )
         }
         return templates.get(template, "Template not found")
-    
+
     def _get_recent_posts(self):
-        """Get recent posts data"""
-        # Mock data - in real implementation this would come from social media APIs
-        return [
-            {'platform': 'linkedin', 'time': '2 hours ago', 'content': 'Exciting news in AI technology...', 'likes': 45, 'comments': 12},
-            {'platform': 'twitter', 'time': '4 hours ago', 'content': 'Breaking: New tech developments...', 'likes': 23, 'comments': 8},
-        ]
+        """Fetch recent posts from the DB post_history table."""
+        try:
+            rows = self.db.get_post_history(limit=10)
+            result = []
+            for r in rows:
+                ts = r.get("posted_at", "")
+                try:
+                    from datetime import datetime as _dt
+                    posted = _dt.fromisoformat(ts)
+                    diff = datetime.now() - posted
+                    hours_ago = int(diff.total_seconds() / 3600)
+                    time_label = f"{hours_ago}h ago" if hours_ago < 24 else ts[:10]
+                except Exception:
+                    time_label = ts[:16]
+                result.append({
+                    "platform": r.get("platform", ""),
+                    "time": time_label,
+                    "content": (r.get("post_text") or "")[:80],
+                    "likes": r.get("likes", 0),
+                    "comments": r.get("comments", 0)
+                })
+            return result if result else []
+        except Exception:
+            return []
+
 
 def main():
     dashboard = Dashboard()

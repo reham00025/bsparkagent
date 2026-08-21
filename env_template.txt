@@ -1,32 +1,43 @@
-# AI News Agent Configuration
-# Copy this file to .env and fill in your API keys
+# AI News Agent — Environment Configuration
+# Copy this file to .env and fill in your real values.
+# Lines starting with # are comments and are ignored.
 
-# OpenAI Configuration
+# ─── OpenAI ────────────────────────────────────────────────────────────────
 OPENAI_API_KEY=your_openai_api_key_here
 
-# LinkedIn Configuration
+# ─── LinkedIn ──────────────────────────────────────────────────────────────
 LINKEDIN_CLIENT_ID=your_linkedin_client_id_here
 LINKEDIN_CLIENT_SECRET=your_linkedin_client_secret_here
 LINKEDIN_ACCESS_TOKEN=your_linkedin_access_token_here
+# Your LinkedIn person URN — find it at https://www.linkedin.com/developers/
+# It looks like: urn:li:person:XXXXXXXXXXXXXXX
+LINKEDIN_PERSON_URN=urn:li:person:YOUR_PERSON_ID
 
-# Twitter Configuration
+# ─── Twitter / X  (API v2) ─────────────────────────────────────────────────
 TWITTER_API_KEY=your_twitter_api_key_here
 TWITTER_API_SECRET=your_twitter_api_secret_here
 TWITTER_ACCESS_TOKEN=your_twitter_access_token_here
 TWITTER_ACCESS_TOKEN_SECRET=your_twitter_access_token_secret_here
+# Bearer token enables read-only app-level requests (optional for posting)
+TWITTER_BEARER_TOKEN=your_twitter_bearer_token_here
 
-# Facebook Configuration (Optional)
-FACEBOOK_ACCESS_TOKEN=your_facebook_access_token_here
+# ─── Facebook / Meta ───────────────────────────────────────────────────────
+# Page Access Token from the Meta Graph Explorer
+FACEBOOK_ACCESS_TOKEN=your_facebook_page_access_token_here
+# Numeric Page ID (visible on your Page's About section)
+FACEBOOK_PAGE_ID=your_facebook_page_id_here
 
-# System Settings
+# ─── Content & Posting Settings ────────────────────────────────────────────
 MAX_POSTS_PER_DAY=5
-POST_LENGTH_LIMIT=280
-IMAGE_SIZE=1024
-IMAGE_STYLE=professional
+# IMAGE_SIZE: WxH — DALL-E 3 supports 1024x1024, 1792x1024, 1024x1792
+IMAGE_SIZE=1024x1024
+IMAGE_STYLE=modern, professional, tech-focused
 
-# Logging
+# ─── Logging ───────────────────────────────────────────────────────────────
 LOG_LEVEL=INFO
 LOG_FILE=news_agent.log
 
-# Database (Optional - for advanced features)
+# ─── Database ──────────────────────────────────────────────────────────────
+# Defaults to a local SQLite file.  Set to a PostgreSQL/MySQL URL for
+# production deployments on Railway / Render.
 DATABASE_URL=sqlite:///news_agent.db

@@ -8,13 +8,19 @@ Pillow>=10.0.1
 feedparser>=6.0.10
 
 # Social media APIs
+# tweepy>=4.14.0 gives us both the v1.1 API (for media upload) and
+# the v2 Client (for tweet creation via create_tweet).
 tweepy>=4.14.0
 
 # Web framework and dashboard
 streamlit>=1.28.1
 flask>=2.3.0
 
-# Data processing and visualization
+# Data processing and visualisation
 pandas>=2.1.3
 numpy>=1.24.3
 plotly>=5.17.0
+
+# Database (stdlib sqlite3 is used directly; sqlalchemy is optional
+# for future ORM migrations but listed so it is available when needed)
+sqlalchemy>=2.0.0
